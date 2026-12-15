@@ -1085,7 +1085,7 @@ function populateMonthFilter(){
   const months = [...new Set(entries.map(e=>monthKey(e.date)))].sort().reverse();
   sel.innerHTML = '<option value="all">Alle Monate</option>' +
     months.map(m=>`<option value="${m}">${monthLabel(m)}</option>`).join('');
-  if(months.includes(current)) sel.value = current;
+  if(current==='all' || months.includes(current)) sel.value = current;
   else if(months.length) sel.value = months[0];
 }
 
