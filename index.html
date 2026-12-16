@@ -289,6 +289,36 @@
     gap:10px;
     margin-bottom:12px;
   }
+  /* ---- Kalender ---- */
+  .cal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;}
+  .cal-title{font-weight:600;font-size:1rem;text-align:center;flex:1;}
+  .cal-nav{display:flex;gap:6px;}
+  .cal-nav button{padding:6px 12px;}
+  .cal-weekdays,.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;}
+  .cal-weekdays div{text-align:center;font-size:0.7rem;color:var(--text-dim);padding:2px 0;}
+  .cal-cell{
+    background:var(--navy-800);
+    border:1px solid var(--border);
+    border-radius:8px;
+    min-height:48px;
+    padding:4px 2px;
+    color:var(--text);
+    display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;
+    font-weight:500;font-size:0.85rem;
+  }
+  .cal-cell.empty{background:transparent;border:none;}
+  .cal-cell.today{border-color:var(--accent);}
+  .cal-cell.selected{background:var(--navy-600);}
+  .cal-dots{display:flex;gap:2px;align-items:center;min-height:6px;}
+  .cal-dot{width:6px;height:6px;border-radius:50%;display:inline-block;}
+  .cal-dot.planned{background:var(--accent);}
+  .cal-dot.done{background:var(--ok);}
+  .cal-dot.overdue{background:var(--danger);}
+  .cal-more{font-size:0.65rem;color:var(--text-dim);line-height:1;}
+  .cal-day-head{margin:16px 0 8px;font-weight:600;color:var(--accent-soft);font-size:0.9rem;}
+  .cal-item.is-done{opacity:0.65;}
+  .cal-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:0.7rem;color:var(--text-dim);margin-top:8px;}
+  .cal-legend .cal-dot{margin-right:4px;}
 </style>
 </head>
 <body>
@@ -314,6 +344,79 @@
     <div class="row-actions">
       <button class="btn-secondary" onclick="joinSyncCode()">Verbinden</button>
       <button class="btn-secondary" onclick="disconnectSync()">Trennen</button>
+    </div>
+  </div>
+
+  <!-- KALENDER -->
+  <div class="card" id="kalender-card">
+    <h2>Kalender <span class="toggle" onclick="toggleCard('kalender-card','kalender-toggle')" id="kalender-toggle">ausblenden</span></h2>
+    <div class="body-content">
+      <div class="cal-head">
+        <div class="cal-nav"><button class="btn-secondary" onclick="calPrev()" aria-label="Voriger Monat">‹</button></div>
+        <div class="cal-title" id="cal-title"></div>
+        <div class="cal-nav">
+          <button class="btn-secondary" onclick="calToday()">Heute</button>
+          <button class="btn-secondary" onclick="calNext()" aria-label="Nächster Monat">›</button>
+        </div>
+      </div>
+      <div class="cal-weekdays"><div>Mo</div><div>Di</div><div>Mi</div><div>Do</div><div>Fr</div><div>Sa</div><div>So</div></div>
+      <div class="cal-grid" id="cal-grid"></div>
+      <div class="cal-legend">
+        <span><span class="cal-dot planned"></span>geplant</span>
+        <span><span class="cal-dot done"></span>erledigt</span>
+        <span><span class="cal-dot overdue"></span>überfällig</span>
+      </div>
+
+      <div class="cal-day-head" id="cal-day-label"></div>
+      <div id="cal-day-list"></div>
+      <button class="btn-primary" onclick="showTerminForm()">+ Arbeit für diesen Tag planen</button>
+
+      <div id="termin-form" class="hidden" style="margin-top:16px;">
+        <div class="cal-day-head" id="t-form-title">Neue Arbeit planen</div>
+        <input type="hidden" id="t-edit-id">
+        <div class="grid">
+          <div class="field full">
+            <label>Arbeit / Titel</label>
+            <textarea id="t-titel" placeholder="z.B. Electrin, Installation EG"></textarea>
+          </div>
+          <div class="field full">
+            <label>Objekt (optional)</label>
+            <select id="t-objekt"></select>
+          </div>
+          <div class="field">
+            <label>Datum (von)</label>
+            <input type="date" id="t-start">
+          </div>
+          <div class="field" id="t-end-field">
+            <label>Bis (mehrtägig, optional)</label>
+            <input type="date" id="t-end">
+          </div>
+          <div class="field">
+            <label>Uhrzeit von</label>
+            <input type="time" id="t-timestart">
+          </div>
+          <div class="field">
+            <label>Uhrzeit bis</label>
+            <input type="time" id="t-timeend">
+          </div>
+          <div class="field full">
+            <label>Wiederholung</label>
+            <select id="t-repeat" onchange="onTerminRepeatChange()">
+              <option value="none">Keine</option>
+              <option value="weekly">Jede Woche (am gleichen Wochentag)</option>
+            </select>
+          </div>
+          <div class="field full hidden" id="t-until-field">
+            <label>Wiederholen bis (optional)</label>
+            <input type="date" id="t-until">
+          </div>
+        </div>
+        <div class="rate-hint" id="t-series-hint" style="margin-bottom:6px;"></div>
+        <button class="btn-primary" id="t-save-btn" onclick="saveTermin()">Termin speichern</button>
+        <div class="row-actions">
+          <button class="btn-secondary" onclick="hideTerminForm()">Abbrechen</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -524,7 +627,7 @@ function renderSyncStatus(){
 async function pushStateToCloud(){
   if(!syncCode) return;
   try{
-    await fbDb.ref('rapporte/' + syncCode).set({ kunden, objekte, entries, updatedAt: Date.now() });
+    await fbDb.ref('rapporte/' + syncCode).set({ kunden, objekte, entries, termine, hasTermine: true, updatedAt: Date.now() });
   }catch(e){ showToast('Cloud-Speichern fehlgeschlagen'); }
 }
 
@@ -537,10 +640,16 @@ function subscribeSync(code, isJoin){
       kunden = val.kunden || [];
       objekte = val.objekte || [];
       entries = val.entries || [];
+      if(val.hasTermine){
+        termine = val.termine || [];
+        localStorage.setItem('rapport:termine', JSON.stringify(termine));
+      }else if(termine.length){
+        pushStateToCloud();
+      }
       localStorage.setItem('rapport:kunden', JSON.stringify(kunden));
       localStorage.setItem('rapport:objekte', JSON.stringify(objekte));
       localStorage.setItem('rapport:entries', JSON.stringify(entries));
-      renderKundenList(); renderKundenSelects(); renderObjektList(); renderObjektSelects(); renderEntries();
+      renderKundenList(); renderKundenSelects(); renderObjektList(); renderObjektSelects(); renderEntries(); renderKalender();
     }else if(isJoin){
       showToast('Kein Code gefunden – Schreibweise prüfen');
     }
@@ -562,7 +671,7 @@ async function createSyncCode(){
 function joinSyncCode(){
   const input = document.getElementById('sync-code-input').value.trim().toUpperCase();
   if(!input){ showToast('Bitte Code eingeben'); return; }
-  const hasLocalData = kunden.length || objekte.length || entries.length;
+  const hasLocalData = kunden.length || objekte.length || entries.length || termine.length;
   if(hasLocalData && !confirm('Lokale Daten auf diesem Gerät werden durch die Cloud-Daten dieses Codes ersetzt. Fortfahren?')) return;
   syncCode = input;
   localStorage.setItem('rapport:synccode', input);
@@ -580,6 +689,9 @@ function disconnectSync(){
 
 let kunden = [];
 let objekte = [];
+let termine = [];
+let calYear, calMonth, calSelected;
+let pendingTermin = null;
 let entries = [];
 
 function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
@@ -626,6 +738,10 @@ async function loadAll(){
     const re = localStorage.getItem('rapport:entries');
     entries = re ? JSON.parse(re) : [];
   }catch(e){ entries = []; }
+  try{
+    const rt = localStorage.getItem('rapport:termine');
+    termine = rt ? JSON.parse(rt) : [];
+  }catch(e){ termine = []; }
 
   document.getElementById('f-date').value = todayISO();
   document.getElementById('pdf-von').value = todayISO();
@@ -635,6 +751,7 @@ async function loadAll(){
   renderObjektList();
   renderObjektSelects();
   renderEntries();
+  renderKalender();
 
   const savedCode = localStorage.getItem('rapport:synccode');
   if(savedCode){
@@ -1018,6 +1135,11 @@ async function saveEntry(){
   }
 
   await persistEntries();
+  if(pendingTermin){
+    const pt = pendingTermin;
+    pendingTermin = null;
+    await setTerminDone(pt.id, pt.date, true);
+  }
   resetForm();
   renderEntries();
   showToast(editId ? 'Eintrag aktualisiert' : 'Eintrag gespeichert');
@@ -1026,6 +1148,7 @@ async function saveEntry(){
 function editEntry(id){
   const e = entries.find(x=>x.id===id);
   if(!e) return;
+  pendingTermin = null;
   document.getElementById('edit-id').value = e.id;
   document.getElementById('f-date').value = e.date;
   document.getElementById('f-objekt').value = e.objektId;
@@ -1045,7 +1168,7 @@ function editEntry(id){
   window.scrollTo({top:0, behavior:'smooth'});
 }
 
-function cancelEdit(){ resetForm(); }
+function cancelEdit(){ pendingTermin = null; resetForm(); }
 
 async function deleteEntry(id){
   entries = entries.filter(e=>e.id!==id);
@@ -1354,6 +1477,284 @@ function exportCSV(){
   a.click();
   URL.revokeObjectURL(url);
   showToast('CSV exportiert');
+}
+
+/* ================= KALENDER ================= */
+const MONTH_NAMES = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+
+async function persistTermine(){
+  try{ localStorage.setItem('rapport:termine', JSON.stringify(termine)); }
+  catch(e){ showToast('Speichern der Termine fehlgeschlagen'); }
+  if(syncCode) pushStateToCloud();
+}
+
+function calIso(y, m, d){
+  return y + '-' + String(m+1).padStart(2,'0') + '-' + String(d).padStart(2,'0');
+}
+function fmtDate(iso){
+  return new Date(iso+'T00:00:00').toLocaleDateString('de-CH');
+}
+function weekdayOf(iso){
+  return new Date(iso+'T00:00:00').getDay();
+}
+
+function terminOccursOn(t, iso){
+  if(!t.start || iso < t.start) return false;
+  if(t.repeat === 'weekly'){
+    if(t.until && iso > t.until) return false;
+    return weekdayOf(iso) === weekdayOf(t.start);
+  }
+  return iso <= (t.end || t.start);
+}
+function terminenFuer(iso){
+  return termine
+    .filter(t=>terminOccursOn(t, iso))
+    .sort((a,b)=> (a.timeStart||'').localeCompare(b.timeStart||''));
+}
+function isTerminDone(t, iso){
+  return (t.done || []).includes(iso);
+}
+
+function ensureCalState(){
+  if(calYear === undefined){
+    const d = new Date();
+    calYear = d.getFullYear();
+    calMonth = d.getMonth();
+    calSelected = todayISO();
+  }
+}
+
+function renderKalender(){
+  ensureCalState();
+  document.getElementById('cal-title').textContent = MONTH_NAMES[calMonth] + ' ' + calYear;
+  const offset = (new Date(calYear, calMonth, 1).getDay() + 6) % 7;
+  const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+  const today = todayISO();
+
+  let html = '';
+  for(let i=0; i<offset; i++) html += '<div class="cal-cell empty"></div>';
+  for(let d=1; d<=daysInMonth; d++){
+    const iso = calIso(calYear, calMonth, d);
+    const occ = terminenFuer(iso);
+    const dots = occ.slice(0,3).map(t=>{
+      let cls = 'planned';
+      if(isTerminDone(t, iso)) cls = 'done';
+      else if(t.repeat !== 'weekly' && iso < today) cls = 'overdue';
+      return '<span class="cal-dot ' + cls + '"></span>';
+    }).join('');
+    const more = occ.length > 3 ? '<span class="cal-more">+' + (occ.length-3) + '</span>' : '';
+    html += '<button type="button" class="cal-cell' + (iso===today ? ' today' : '') + (iso===calSelected ? ' selected' : '') +
+            '" onclick="selectCalDay(\'' + iso + '\')"><span>' + d + '</span><span class="cal-dots">' + dots + more + '</span></button>';
+  }
+  document.getElementById('cal-grid').innerHTML = html;
+  renderKalenderDay();
+}
+
+function renderKalenderDay(){
+  ensureCalState();
+  const list = document.getElementById('cal-day-list');
+  document.getElementById('cal-day-label').textContent =
+    new Date(calSelected+'T00:00:00').toLocaleDateString('de-CH', {weekday:'long', day:'2-digit', month:'2-digit', year:'numeric'});
+  const occ = terminenFuer(calSelected);
+  if(occ.length === 0){
+    list.innerHTML = '<div class="rate-hint" style="margin-bottom:10px;">Keine Arbeiten geplant.</div>';
+    return;
+  }
+  list.innerHTML = occ.map(t=>{
+    const done = isTerminDone(t, calSelected);
+    const zeit = t.timeStart ? (t.timeStart + (t.timeEnd ? '–' + t.timeEnd : '')) : 'ganztägig';
+    const obj = t.objektId ? '<span class="entry-objekt">' + escapeHtml(objektName(t.objektId)) + ' · ' + escapeHtml(entryKundeName(t.objektId)) + '</span>' : '';
+    let tags = '';
+    if(t.repeat === 'weekly') tags = ' · jede Woche' + (t.until ? ' bis ' + fmtDate(t.until) : '');
+    else if(t.end && t.end !== t.start) tags = ' · ' + fmtDate(t.start) + ' – ' + fmtDate(t.end);
+    return '<div class="entry cal-item' + (done ? ' is-done' : '') + '">' +
+      '<div class="entry-top"><div class="entry-date">' + escapeHtml(t.titel) + '</div><div class="entry-hours">' + zeit + '</div></div>' +
+      obj +
+      '<div class="entry-meta">' + (done ? '✓ erledigt' : 'geplant') + tags + '</div>' +
+      '<div class="entry-buttons">' +
+        '<button class="btn-edit" onclick="toggleTerminDone(\'' + t.id + '\')">' + (done ? 'Wieder offen' : 'Erledigt') + '</button>' +
+        '<button class="btn-edit" onclick="terminZuRapport(\'' + t.id + '\')">In Rapport</button>' +
+      '</div>' +
+      '<div class="entry-buttons">' +
+        '<button class="btn-edit" onclick="editTermin(\'' + t.id + '\')">Bearbeiten</button>' +
+        '<button class="btn-delete" onclick="deleteTermin(\'' + t.id + '\')">Löschen</button>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function selectCalDay(iso){
+  calSelected = iso;
+  hideTerminForm();
+  renderKalender();
+}
+function calPrev(){
+  ensureCalState();
+  calMonth--; if(calMonth < 0){ calMonth = 11; calYear--; }
+  renderKalender();
+}
+function calNext(){
+  ensureCalState();
+  calMonth++; if(calMonth > 11){ calMonth = 0; calYear++; }
+  renderKalender();
+}
+function calToday(){
+  const d = new Date();
+  calYear = d.getFullYear(); calMonth = d.getMonth(); calSelected = todayISO();
+  renderKalender();
+}
+
+/* ---- Formular ---- */
+function renderTerminObjektSelect(selectedId){
+  const sel = document.getElementById('t-objekt');
+  sel.innerHTML = '<option value="">– kein Objekt –</option>' +
+    objekte.map(o=>'<option value="' + o.id + '">' + escapeHtml(o.name) + ' (' + escapeHtml(kundeName(o.kundeId)) + ')</option>').join('');
+  sel.value = (selectedId && objekte.some(o=>o.id===selectedId)) ? selectedId : '';
+}
+
+function onTerminRepeatChange(){
+  const weekly = document.getElementById('t-repeat').value === 'weekly';
+  document.getElementById('t-until-field').classList.toggle('hidden', !weekly);
+  document.getElementById('t-end-field').classList.toggle('hidden', weekly);
+  if(weekly) document.getElementById('t-end').value = '';
+  else document.getElementById('t-until').value = '';
+}
+
+function resetTerminForm(){
+  document.getElementById('t-edit-id').value = '';
+  document.getElementById('t-titel').value = '';
+  document.getElementById('t-start').value = '';
+  document.getElementById('t-end').value = '';
+  document.getElementById('t-timestart').value = '';
+  document.getElementById('t-timeend').value = '';
+  document.getElementById('t-repeat').value = 'none';
+  document.getElementById('t-until').value = '';
+  document.getElementById('t-series-hint').textContent = '';
+  document.getElementById('t-form-title').textContent = 'Neue Arbeit planen';
+  document.getElementById('t-save-btn').textContent = 'Termin speichern';
+  renderTerminObjektSelect('');
+  onTerminRepeatChange();
+}
+
+function showTerminForm(){
+  ensureCalState();
+  resetTerminForm();
+  document.getElementById('t-start').value = calSelected;
+  document.getElementById('termin-form').classList.remove('hidden');
+  document.getElementById('t-titel').focus();
+  document.getElementById('termin-form').scrollIntoView({behavior:'smooth', block:'center'});
+}
+function hideTerminForm(){
+  document.getElementById('termin-form').classList.add('hidden');
+  resetTerminForm();
+}
+
+async function saveTermin(){
+  const titel = document.getElementById('t-titel').value.trim();
+  const start = document.getElementById('t-start').value;
+  const repeat = document.getElementById('t-repeat').value;
+  const end = repeat === 'none' ? document.getElementById('t-end').value : '';
+  const until = repeat === 'weekly' ? document.getElementById('t-until').value : '';
+  const editId = document.getElementById('t-edit-id').value;
+
+  if(!titel){ showToast('Bitte Arbeit / Titel eintragen'); return; }
+  if(!start){ showToast('Bitte Datum wählen'); return; }
+  if(end && end < start){ showToast('Das Enddatum liegt vor dem Startdatum'); return; }
+  if(until && until < start){ showToast('"Wiederholen bis" liegt vor dem Startdatum'); return; }
+
+  const old = editId ? termine.find(x=>x.id===editId) : null;
+  const termin = {
+    id: editId || uid(),
+    titel,
+    objektId: document.getElementById('t-objekt').value || '',
+    start,
+    end: end || '',
+    timeStart: document.getElementById('t-timestart').value || '',
+    timeEnd: document.getElementById('t-timeend').value || '',
+    repeat,
+    until: until || '',
+    done: old ? (old.done || []) : []
+  };
+
+  if(old){
+    termine[termine.indexOf(old)] = termin;
+  }else{
+    termine.push(termin);
+  }
+  await persistTermine();
+
+  const d = new Date(start+'T00:00:00');
+  calYear = d.getFullYear(); calMonth = d.getMonth(); calSelected = start;
+  hideTerminForm();
+  renderKalender();
+  showToast(editId ? 'Termin aktualisiert' : 'Termin gespeichert');
+}
+
+function editTermin(id){
+  const t = termine.find(x=>x.id===id);
+  if(!t) return;
+  resetTerminForm();
+  document.getElementById('t-edit-id').value = t.id;
+  document.getElementById('t-titel').value = t.titel;
+  renderTerminObjektSelect(t.objektId);
+  document.getElementById('t-start').value = t.start;
+  document.getElementById('t-end').value = t.end || '';
+  document.getElementById('t-timestart').value = t.timeStart || '';
+  document.getElementById('t-timeend').value = t.timeEnd || '';
+  document.getElementById('t-repeat').value = t.repeat || 'none';
+  onTerminRepeatChange();
+  document.getElementById('t-until').value = t.until || '';
+  document.getElementById('t-form-title').textContent = 'Termin bearbeiten';
+  document.getElementById('t-save-btn').textContent = 'Änderungen speichern';
+  document.getElementById('t-series-hint').textContent =
+    (t.repeat === 'weekly' || (t.end && t.end !== t.start)) ? 'Änderungen gelten für die ganze Serie bzw. alle Tage dieses Termins.' : '';
+  document.getElementById('termin-form').classList.remove('hidden');
+  document.getElementById('termin-form').scrollIntoView({behavior:'smooth', block:'center'});
+}
+
+async function deleteTermin(id){
+  const t = termine.find(x=>x.id===id);
+  if(!t) return;
+  const multi = t.repeat === 'weekly' || (t.end && t.end !== t.start);
+  if(!confirm(multi ? 'Ganze Serie / alle Tage dieses Termins löschen?' : 'Termin löschen?')) return;
+  termine = termine.filter(x=>x.id!==id);
+  await persistTermine();
+  renderKalender();
+  showToast('Termin gelöscht');
+}
+
+async function setTerminDone(id, iso, done){
+  const t = termine.find(x=>x.id===id);
+  if(!t) return;
+  const arr = (t.done || []).filter(d=>d!==iso);
+  if(done) arr.push(iso);
+  t.done = arr;
+  await persistTermine();
+  renderKalender();
+}
+function toggleTerminDone(id){
+  const t = termine.find(x=>x.id===id);
+  if(!t) return;
+  setTerminDone(id, calSelected, !isTerminDone(t, calSelected));
+}
+
+/* ---- Termin -> Stundenrapport ---- */
+function terminZuRapport(id){
+  const t = termine.find(x=>x.id===id);
+  if(!t) return;
+  resetForm();
+  document.getElementById('f-date').value = calSelected;
+  if(t.objektId && objekte.some(o=>o.id===t.objektId)){
+    document.getElementById('f-objekt').value = t.objektId;
+    onObjektChange();
+  }
+  document.getElementById('f-arbeit').value = t.titel;
+  document.getElementById('f-start').value = t.timeStart || '';
+  document.getElementById('f-end').value = t.timeEnd || '';
+  recalcPreview();
+  pendingTermin = { id: t.id, date: calSelected };
+  document.getElementById('form-title').scrollIntoView({behavior:'smooth', block:'start'});
+  showToast('Übernommen – Stunden prüfen und speichern');
 }
 
 loadAll();
